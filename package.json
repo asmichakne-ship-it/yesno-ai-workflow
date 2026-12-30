@@ -6,12 +6,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "tsc --noEmit",
     "inngest:dev": "npx inngest-cli@latest dev"
   },
   "dependencies": {
-    "@inngest/agent-kit": "^0.13.2",
-    "@inngest/next": "^3.40.1",
     "@xyflow/react": "^12.8.5",
     "inngest": "^3.40.1",
     "lucide-react": "^0.468.0",
