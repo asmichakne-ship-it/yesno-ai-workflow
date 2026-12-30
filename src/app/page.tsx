@@ -19,6 +19,7 @@ export default function Home() {
   const [selectedId, setSelectedId] = useState<string | null>("start");
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [running, setRunning] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
   const [notice, setNotice] = useState("Your canvas is ready. Add a decision or run the sample workflow.");
   const [saved, setSaved] = useState(false);
   const [tab, setTab] = useState<"logs" | "history">("logs");
@@ -45,24 +46,21 @@ export default function Home() {
 
   const runWorkflow = async () => {
     if (running) return;
-    setRunning(true); setLogs([]);
+    setRunning(true); setSubmitted(false); setLogs([]);
     setNodes(ns => ns.map(n => ({ ...n, data: { ...n.data, result: undefined, status: "idle" } })));
-    setNotice("Starting AI workflow…");
+    setNotice("Submitting workflow to Inngest…");
     try {
-      const res = await fetch("/api/execute", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nodes, edges, startNodeId: nodes[0]?.id }) });
+      const res = await fetch("/api/execute", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nodes, edges, startNodeId: nodes[0]?.id })
+      });
       const data = await res.json();
-      const entries = (data.logs || []) as LogEntry[];
-      setLogs(entries);
-      setHistory(h => [entries, ...h].slice(0, 10));
-      const resultById = new Map(entries.map(e => [e.nodeId, e.answer]));
-      setNodes(ns => ns.map(n => {
-        const result = resultById.get(n.id);
-        return { ...n, data: { ...n.data, result, status: result ? "success" : "idle" } };
-      }));
-      if (!res.ok) setNotice(data.error || "Workflow execution failed.");
-      else setNotice(`Workflow finished · ${entries.length} decision${entries.length === 1 ? "" : "s"} evaluated.`);
+      if (!res.ok) throw new Error(data.error || "Workflow submission failed.");
+      setSubmitted(true);
+      setNotice(`Workflow ${data.runId} was queued. Open the Inngest Dev Server at http://localhost:8288 to inspect each durable decision step and its result.`);
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : "Unable to execute workflow.");
+      setNotice(e instanceof Error ? e.message : "Unable to submit workflow.");
     } finally { setRunning(false); }
   };
 
@@ -109,7 +107,7 @@ export default function Home() {
     setSelectedId(null); setNotice("Decision deleted.");
   };
 
-  const statusText = useMemo(() => running ? "EXECUTING" : logs.length ? "LAST RUN COMPLETE" : "READY", [running, logs.length]);
+  const statusText = useMemo(() => running ? "SUBMITTING" : submitted ? "SUBMITTED TO INNGEST" : "READY", [running, submitted]);
 
   return <main className="flex h-screen min-h-[680px] flex-col overflow-hidden">
     <header className="z-10 flex h-[68px] shrink-0 items-center justify-between border-b border-slate-200 bg-white px-6">
@@ -155,11 +153,11 @@ export default function Home() {
         </div>
         <div className="flex border-b border-slate-100 px-4"><button onClick={() => setTab("logs")} className={`border-b-2 px-3 py-3 text-[10px] font-bold ${tab === "logs" ? "border-accent text-accent" : "border-transparent text-slate-400"}`}><Activity size={12} className="mr-1 inline"/>RUN LOGS</button><button onClick={() => setTab("history")} className={`border-b-2 px-3 py-3 text-[10px] font-bold ${tab === "history" ? "border-accent text-accent" : "border-transparent text-slate-400"}`}><Clock3 size={12} className="mr-1 inline"/>HISTORY</button></div>
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
-          {tab === "logs" ? logs.length ? <div className="space-y-3">{logs.map((log, i) => <div key={log.nodeId + i} className="rounded-xl border border-slate-100 p-3"><div className="mb-2 flex items-center justify-between"><span className="text-[11px] font-bold text-slate-700">{i + 1}. {log.label}</span><span className={`rounded-md px-2 py-1 text-[9px] font-bold ${log.answer === "YES" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{log.answer}</span></div><p className="text-[10px] leading-4 text-slate-500">{log.prompt}</p><p className="mt-2 text-[9px] text-slate-300">{new Date(log.at).toLocaleTimeString()}</p></div>)}</div> : <div className="py-10 text-center"><Activity size={22} className="mx-auto mb-2 text-slate-200"/><p className="text-xs font-semibold text-slate-500">No runs yet</p><p className="mx-auto mt-1 max-w-[180px] text-[10px] leading-4 text-slate-400">Run your workflow to see AI decisions and execution details here.</p></div> : history.length ? <div className="space-y-3">{history.map((run, i) => <div key={i} className="rounded-xl border border-slate-100 p-3"><div className="mb-2 flex items-center justify-between"><span className="text-[11px] font-bold text-slate-700">Run #{history.length - i}</span><span className="text-[9px] text-slate-400">{run.length} steps</span></div><div className="flex flex-wrap gap-1">{run.map((l, j) => <span key={j} className={`rounded px-1.5 py-1 text-[9px] font-bold ${l.answer === "YES" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{l.answer}</span>)}</div></div>)}</div> : <p className="py-10 text-center text-xs text-slate-400">Your run history will appear here.</p>}
+          {tab === "logs" ? logs.length ? <div className="space-y-3">{logs.map((log, i) => <div key={log.nodeId + i} className="rounded-xl border border-slate-100 p-3"><div className="mb-2 flex items-center justify-between"><span className="text-[11px] font-bold text-slate-700">{i + 1}. {log.label}</span><span className={`rounded-md px-2 py-1 text-[9px] font-bold ${log.answer === "YES" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{log.answer}</span></div><p className="text-[10px] leading-4 text-slate-500">{log.prompt}</p><p className="mt-2 text-[9px] text-slate-300">{new Date(log.at).toLocaleTimeString()}</p></div>)}</div> : <div className="py-10 text-center"><Activity size={22} className="mx-auto mb-2 text-slate-200"/><p className="text-xs font-semibold text-slate-500">No runs yet</p><p className="mx-auto mt-1 max-w-[180px] text-[10px] leading-4 text-slate-400">Submit your workflow to Inngest, then inspect its durable steps and decision results in the Inngest Dev Server at localhost:8288.</p></div> : history.length ? <div className="space-y-3">{history.map((run, i) => <div key={i} className="rounded-xl border border-slate-100 p-3"><div className="mb-2 flex items-center justify-between"><span className="text-[11px] font-bold text-slate-700">Run #{history.length - i}</span><span className="text-[9px] text-slate-400">{run.length} steps</span></div><div className="flex flex-wrap gap-1">{run.map((l, j) => <span key={j} className={`rounded px-1.5 py-1 text-[9px] font-bold ${l.answer === "YES" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{l.answer}</span>)}</div></div>)}</div> : <p className="py-10 text-center text-xs text-slate-400">Your run history will appear here.</p>}
         </div>
         <div className="border-t border-slate-100 px-4 py-3"><div className="flex items-start gap-2"><span className="mt-0.5 h-1.5 w-1.5 rounded-full bg-emerald-500"/><p className="text-[10px] leading-4 text-slate-500">{notice}</p></div></div>
       </aside>
     </div>
-    {showHelp && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/30 p-4" onClick={() => setShowHelp(false)}><div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl" onClick={e => e.stopPropagation()}><div className="mb-4 flex items-center justify-between"><div className="flex items-center gap-2 text-sm font-bold"><Sparkles size={17} className="text-accent"/>Build your first workflow</div><button onClick={() => setShowHelp(false)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X size={16}/></button></div><ol className="space-y-3 text-xs leading-5 text-slate-600"><li><b className="text-slate-800">1. Add decisions.</b> Each node is a question the AI answers with YES or NO.</li><li><b className="text-slate-800">2. Connect branches.</b> Drag from the green YES or amber NO handle to the next node.</li><li><b className="text-slate-800">3. Configure prompts.</b> Select a node and edit its title and question in the inspector.</li><li><b className="text-slate-800">4. Run it.</b> The workflow follows the matching branch and records every decision in Run Logs.</li><li><b className="text-slate-800">5. Save or export.</b> Save in this browser or export the graph as JSON.</li></ol><button onClick={() => setShowHelp(false)} className="mt-5 w-full rounded-lg bg-accent py-2.5 text-xs font-bold text-white">Got it</button></div></div>}
+    {showHelp && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/30 p-4" onClick={() => setShowHelp(false)}><div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl" onClick={e => e.stopPropagation()}><div className="mb-4 flex items-center justify-between"><div className="flex items-center gap-2 text-sm font-bold"><Sparkles size={17} className="text-accent"/>Build your first workflow</div><button onClick={() => setShowHelp(false)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X size={16}/></button></div><ol className="space-y-3 text-xs leading-5 text-slate-600"><li><b className="text-slate-800">1. Add decisions.</b> Each node is a question the AI answers with YES or NO.</li><li><b className="text-slate-800">2. Connect branches.</b> Drag from the green YES or amber NO handle to the next node.</li><li><b className="text-slate-800">3. Configure prompts.</b> Select a node and edit its title and question in the inspector.</li><li><b className="text-slate-800">4. Run it.</b> Inngest evaluates each decision as a durable step and follows the matching YES/NO branch. Inspect step results in the Inngest Dev Server.</li><li><b className="text-slate-800">5. Save or export.</b> Save in this browser or export the graph as JSON.</li></ol><button onClick={() => setShowHelp(false)} className="mt-5 w-full rounded-lg bg-accent py-2.5 text-xs font-bold text-white">Got it</button></div></div>}
   </main>;
 }
