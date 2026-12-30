@@ -36,7 +36,7 @@ export async function POST(req: Request) {
         ]
       });
       const raw = completion.choices[0]?.message?.content?.trim().toUpperCase() || "";
-      const answer = raw.startsWith("YES") ? "YES" : raw.startsWith("NO") ? "NO" : null;
+      const answer = raw === "YES" ? "YES" : raw === "NO" ? "NO" : null;
       if (!answer) return NextResponse.json({ logs, error: `Model returned an invalid decision for "${node.data.label || node.id}". Try again.` }, { status: 502 });
       logs.push({ nodeId: node.id, label: node.data.label || "Decision", prompt: node.data.prompt, answer, at: new Date().toISOString() });
       const edge = edges.find(e => e.source === current && (e.sourceHandle || "").toLowerCase() === answer.toLowerCase());
